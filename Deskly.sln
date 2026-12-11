@@ -1,9 +1,48 @@
 ﻿
 Microsoft Visual Studio Solution File, Format Version 12.00
 # Visual Studio Version 17
-VisualStudioVersion = 17.14.37930.15 d17.14
+VisualStudioVersion = 17.14.37930.15
 MinimumVisualStudioVersion = 10.0.40219.1
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Deskly.Core", "src\Deskly.Core\Deskly.Core.csproj", "{2E0BEC2B-4019-439F-A215-E50F0984BFE0}"
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Deskly.Api", "src\Deskly.Api\Deskly.Api.csproj", "{5FB2A30C-B1BC-47B5-B250-AFF16EC74F5D}"
+	ProjectSection(ProjectDependencies) = postProject
+		{2E0BEC2B-4019-439F-A215-E50F0984BFE0} = {2E0BEC2B-4019-439F-A215-E50F0984BFE0}
+	EndProjectSection
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Deskly.Worker", "src\Deskly.Worker\Deskly.Worker.csproj", "{829916DB-BA53-463F-AE47-8D4A20AE9A70}"
+	ProjectSection(ProjectDependencies) = postProject
+		{2E0BEC2B-4019-439F-A215-E50F0984BFE0} = {2E0BEC2B-4019-439F-A215-E50F0984BFE0}
+	EndProjectSection
+EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "Deskly.Core.Tests", "tests\Deskly.Core.Tests\Deskly.Core.Tests.csproj", "{CF6544C2-D03E-4FB2-91B0-62C95DE9BC23}"
+	ProjectSection(ProjectDependencies) = postProject
+		{2E0BEC2B-4019-439F-A215-E50F0984BFE0} = {2E0BEC2B-4019-439F-A215-E50F0984BFE0}
+	EndProjectSection
+EndProject
 Global
+	GlobalSection(SolutionConfigurationPlatforms) = preSolution
+		Debug|Any CPU = Debug|Any CPU
+		Release|Any CPU = Release|Any CPU
+	EndGlobalSection
+	GlobalSection(ProjectConfigurationPlatforms) = postSolution
+		{2E0BEC2B-4019-439F-A215-E50F0984BFE0}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{2E0BEC2B-4019-439F-A215-E50F0984BFE0}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{2E0BEC2B-4019-439F-A215-E50F0984BFE0}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{2E0BEC2B-4019-439F-A215-E50F0984BFE0}.Release|Any CPU.Build.0 = Release|Any CPU
+		{5FB2A30C-B1BC-47B5-B250-AFF16EC74F5D}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{5FB2A30C-B1BC-47B5-B250-AFF16EC74F5D}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{5FB2A30C-B1BC-47B5-B250-AFF16EC74F5D}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{5FB2A30C-B1BC-47B5-B250-AFF16EC74F5D}.Release|Any CPU.Build.0 = Release|Any CPU
+		{829916DB-BA53-463F-AE47-8D4A20AE9A70}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{829916DB-BA53-463F-AE47-8D4A20AE9A70}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{829916DB-BA53-463F-AE47-8D4A20AE9A70}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{829916DB-BA53-463F-AE47-8D4A20AE9A70}.Release|Any CPU.Build.0 = Release|Any CPU
+		{CF6544C2-D03E-4FB2-91B0-62C95DE9BC23}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{CF6544C2-D03E-4FB2-91B0-62C95DE9BC23}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{CF6544C2-D03E-4FB2-91B0-62C95DE9BC23}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{CF6544C2-D03E-4FB2-91B0-62C95DE9BC23}.Release|Any CPU.Build.0 = Release|Any CPU
+	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
 	EndGlobalSection
