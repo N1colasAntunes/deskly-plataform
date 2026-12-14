@@ -1,4 +1,5 @@
 ﻿using Deskly.Core.Enums;
+using Deskly.Core.Regras;
 
 namespace Deskly.Core.Entidades;
 
@@ -46,5 +47,69 @@ public class Chamado
         CargoDeQuemAbriu = solicitante.Cargo.Value;
         ResponsavelId = null;
         OQueFoiFeito = null;
+    }
+
+    public void Triar(Impacto impacto)
+    {
+        if (Estado != EstadoChamado.Aberto)
+            throw new InvalidOperationException("Só um chamado Aberto pode ser triado.");
+
+        if (!Enum.IsDefined(impacto))
+            throw new ArgumentOutOfRangeException(nameof(impacto), "O impacto é inválido.");
+
+        Impacto = impacto;
+        Estado = EstadoChamado.Triado;
+    }
+
+    public void Cancelar(Usuario quemCancela)
+    {
+        ArgumentNullException.ThrowIfNull(quemCancela);
+
+        if (quemCancela.Id != AbertoPorId)
+            throw new InvalidOperationException("Só quem abriu o chamado pode cancelá-lo.");
+
+        if (Estado != EstadoChamado.Aberto && Estado != EstadoChamado.Triado)
+            throw new InvalidOperationException("Só é possível cancelar um chamado Aberto ou Triado.");
+
+        Estado = EstadoChamado.Cancelado;
+    }
+
+    public void Assumir(Usuario quemAssume)
+    {
+        ArgumentNullException.ThrowIfNull(quemAssume);
+
+        if (Estado != EstadoChamado.Triado)
+            throw new InvalidOperationException("Só é possível assumir um chamado Triado.");
+
+        var abriuOProprioChamado = quemAssume.Id == AbertoPorId;
+
+        var podeAssumir = EscadaDeCargos.PodeAssumir(
+            cargoDeQuemAssume: quemAssume.Cargo,
+            ehAdmin: quemAssume.EhAdmin,
+            cargoDeQuemAbriu: CargoDeQuemAbriu,
+            abriuOProprioChamado: abriuOProprioChamado);
+
+        if (!podeAssumir)
+            throw new InvalidOperationException("Esta pessoa não pode assumir este chamado.");
+
+        ResponsavelId = quemAssume.Id;
+        Estado = EstadoChamado.EmAtendimento;
+    }
+
+    public void Resolver(Usuario quemResolve, string oQueFoiFeito)
+    {
+        ArgumentNullException.ThrowIfNull(quemResolve);
+
+        if (Estado != EstadoChamado.EmAtendimento)
+            throw new InvalidOperationException("Só é possível resolver um chamado Em atendimento.");
+
+        if (quemResolve.Id != ResponsavelId)
+            throw new InvalidOperationException("Só o responsável pode resolver o chamado.");
+
+        if (string.IsNullOrWhiteSpace(oQueFoiFeito))
+            throw new ArgumentException("O que foi feito é obrigatório.", nameof(oQueFoiFeito));
+
+        OQueFoiFeito = oQueFoiFeito.Trim();
+        Estado = EstadoChamado.Resolvido;
     }
 }
