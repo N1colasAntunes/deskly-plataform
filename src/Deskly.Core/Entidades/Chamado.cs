@@ -83,7 +83,7 @@ public class Chamado
 
         var abriuOProprioChamado = quemAssume.Id == AbertoPorId;
 
-        var podeAssumir = EscadaDeCargos.PodeAssumir(
+        var podeAssumir = PermissoesDoChamado.PodeAssumir(
             cargoDeQuemAssume: quemAssume.Cargo,
             ehAdmin: quemAssume.EhAdmin,
             cargoDeQuemAbriu: CargoDeQuemAbriu,

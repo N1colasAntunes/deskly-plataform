@@ -4,7 +4,7 @@ using Xunit;
 
 namespace Deskly.Core.Tests.Regras;
 
-public class PodeAssumirTests
+public class PermissoesDoChamadoTests
 {
     [Theory]
     [InlineData(Cargo.Pleno, Cargo.Junior)]
@@ -12,7 +12,7 @@ public class PodeAssumirTests
     [InlineData(Cargo.AltoEscalao, Cargo.Senior)]
     public void Cargo_maior_que_o_de_quem_abriu_pode_assumir(Cargo quemAssume, Cargo quemAbriu)
     {
-        var resultado = EscadaDeCargos.PodeAssumir(
+        var resultado = PermissoesDoChamado.PodeAssumir(
             cargoDeQuemAssume: quemAssume,
             ehAdmin: false,
             cargoDeQuemAbriu: quemAbriu,
@@ -27,7 +27,7 @@ public class PodeAssumirTests
     [InlineData(Cargo.Pleno, Cargo.AltoEscalao)]
     public void Cargo_igual_ou_menor_nao_pode_assumir(Cargo quemAssume, Cargo quemAbriu)
     {
-        var resultado = EscadaDeCargos.PodeAssumir(
+        var resultado = PermissoesDoChamado.PodeAssumir(
             cargoDeQuemAssume: quemAssume,
             ehAdmin: false,
             cargoDeQuemAbriu: quemAbriu,
@@ -39,7 +39,7 @@ public class PodeAssumirTests
     [Fact]
     public void Quem_nao_tem_cargo_definido_nao_pode_assumir()
     {
-        var resultado = EscadaDeCargos.PodeAssumir(
+        var resultado = PermissoesDoChamado.PodeAssumir(
             cargoDeQuemAssume: null,
             ehAdmin: false,
             cargoDeQuemAbriu: Cargo.Estagiario,
@@ -51,7 +51,7 @@ public class PodeAssumirTests
     [Fact]
     public void Chamado_de_quem_abriu_sem_cargo_nao_pode_ser_assumido_por_nao_admin()
     {
-        var resultado = EscadaDeCargos.PodeAssumir(
+        var resultado = PermissoesDoChamado.PodeAssumir(
             cargoDeQuemAssume: Cargo.AltoEscalao,
             ehAdmin: false,
             cargoDeQuemAbriu: null,
@@ -63,7 +63,7 @@ public class PodeAssumirTests
     [Fact]
     public void Admin_pode_assumir_chamado_de_cargo_maior()
     {
-        var resultado = EscadaDeCargos.PodeAssumir(
+        var resultado = PermissoesDoChamado.PodeAssumir(
             cargoDeQuemAssume: Cargo.Junior,
             ehAdmin: true,
             cargoDeQuemAbriu: Cargo.AltoEscalao,
@@ -75,7 +75,7 @@ public class PodeAssumirTests
     [Fact]
     public void Admin_sem_cargo_definido_pode_assumir()
     {
-        var resultado = EscadaDeCargos.PodeAssumir(
+        var resultado = PermissoesDoChamado.PodeAssumir(
             cargoDeQuemAssume: null,
             ehAdmin: true,
             cargoDeQuemAbriu: Cargo.AltoEscalao,
@@ -87,7 +87,7 @@ public class PodeAssumirTests
     [Fact]
     public void Admin_nao_pode_assumir_o_proprio_chamado()
     {
-        var resultado = EscadaDeCargos.PodeAssumir(
+        var resultado = PermissoesDoChamado.PodeAssumir(
             cargoDeQuemAssume: Cargo.AltoEscalao,
             ehAdmin: true,
             cargoDeQuemAbriu: Cargo.AltoEscalao,
@@ -99,7 +99,7 @@ public class PodeAssumirTests
     [Fact]
     public void Ninguem_assume_o_proprio_chamado_mesmo_com_cargo_maior()
     {
-        var resultado = EscadaDeCargos.PodeAssumir(
+        var resultado = PermissoesDoChamado.PodeAssumir(
             cargoDeQuemAssume: Cargo.AltoEscalao,
             ehAdmin: false,
             cargoDeQuemAbriu: Cargo.Estagiario,
