@@ -1,0 +1,444 @@
+**Deskly — Documento de Projeto**
+ 
+Criado em 07/12/2026 · Atualizado em 15/12/2026 · @Nicolas
+ 
+# Visão geral
+ 
+O Deskly é uma central de chamados que recebe pedidos de suporte, calcula o impacto de cada um por palavras-chave e mostra ao atendente uma lista ordenada do mais ao menos urgente. Este documento descreve a versão 1.
+ 
+O projeto é um exercício de arquitetura de software: o fluxo, as regras e as peças são desenhados antes do código, e o código é só o meio. A analogia é uma empresa em que uma pessoa (por exemplo, um dev júnior) abre um chamado e outra, com mais experiência, o atende. Os nomes dos papéis não são fixos: o cargo de cada pessoa é um dado do cadastro.
+ 
+O que o projeto pratica:
+ 
+- Arquitetura: um núcleo de regras de negócio usado por uma API e por um worker.
+ 
+- C# e .NET no back-end, Angular no front-end.
+ 
+- RabbitMQ como fila entre a API e o worker de triagem.
+ 
+- MongoDB como banco de dados novo.
+ 
+- Git e GitHub.
+ 
+- Agentes de IA, que só entram bem depois, para desenvolver a partir desta documentação.
+ 
+Custo zero: tudo roda na máquina do desenvolvedor, sem nada pago. Publicar de graça na internet é um objetivo para um futuro distante.
+ 
+# Perfis e permissões
+ 
+Toda pessoa cadastrada vê as duas ações, Solicitar chamado e Atender chamados; o que muda é a permissão em cada uma.
+ 
+| **Ação** | **Quem pode** |
+| --- | --- |
+| Cadastrar-se | Qualquer pessoa |
+| Solicitar chamado | Qualquer pessoa com cargo definido |
+| Ver e cancelar os próprios chamados | Quem abriu; cancelar só antes de alguém assumir |
+| Assumir (primeiro clique em Mensagem ou Agendar/Ligar) | Quem tem cargo maior que o de quem abriu o chamado; o admin do app pode assumir qualquer chamado, menos os que ele mesmo abriu |
+| Resolver | Só o responsável, quem assumiu o chamado |
+| Definir ou alterar cargos | Sênior, alto escalão e admin do app |
+ 
+O cargo (por exemplo, dev júnior) aparece no chamado e dá contexto a quem atende. Ele define quem pode assumir um chamado: só assume quem tem cargo maior que o de quem abriu, com a exceção do admin do app, que pode assumir qualquer chamado, menos os que ele mesmo abriu. Quem define o cargo é uma pessoa com permissão, e não o próprio usuário no cadastro. Enquanto ninguém define o cargo, ele aparece como “Não definido”, e a pessoa só visualiza o sistema, sem executar nenhuma ação. O primeiro admin é criado direto no banco.
+ 
+Depois que o chamado é assumido, o responsável e quem abriu conversam por Mensagem. A API confere cada permissão. A tela apenas esconde botões, e isso não protege o sistema.
+ 
+# Casos de uso da versão 1
+ 
+A versão 1 tem treze casos de uso, do cadastro à resolução do chamado.
+ 
+| **#** | **Caso de uso** | **Quem** | **O que acontece** |
+| --- | --- | --- | --- |
+| 1 | Cadastrar-se | Qualquer pessoa | Informa nome, e-mail e senha. A API valida, guarda a senha embaralhada (hash) e cria o usuário. |
+| 2 | Entrar | Cadastrado | A API confere a senha e devolve um token. O Angular guarda o token. |
+| 3 | Solicitar chamado | Cadastrado com cargo definido | Preenche assunto, descrição e prioridade. Nome e cargo vêm automáticos. O chamado nasce Aberto e a API deixa um recado na fila. |
+| 4 | Acompanhar meus chamados | Quem abriu | Lista os próprios chamados com o estado e, se Resolvido, o que foi feito. |
+| 5 | Cancelar chamado | Quem abriu | Só em Aberto ou Triado. O estado vira Cancelado. |
+| 6 | Triar chamado | Worker | Lê assunto e descrição, calcula o impacto por palavras-chave (padrão Médio) e muda o estado para Triado. |
+| 7 | Atender chamados | Cadastrado | Vê os chamados Triados e Em atendimento, ordenados por impacto, prioridade e data (mais antigos primeiro), e abre o detalhe. |
+| 8 | Assumir chamado | Quem tem cargo maior que o de quem abriu, ou o admin do app | O primeiro clique em Mensagem ou Agendar/Ligar num chamado Triado faz da pessoa o responsável e muda o estado para Em atendimento. Se a pessoa não tiver permissão para assumir, a API recusa. |
+| 9 | Conversar por Mensagem | Responsável e quem abriu | Chat em tempo real dentro do chamado. |
+| 10 | Agendar/Ligar | Responsável | Registra no chamado o contato feito ou agendado. A ligação em si acontece fora do app. |
+| 11 | Resolver chamado | Responsável | Na seção Assumidos de Meus chamados, escreve o que foi feito. O estado vira Resolvido. |
+| 12 | Definir cargo | Sênior, alto escalão, admin | Altera o cargo de uma pessoa. |
+| 13 | Registrar log | Sistema | A cada ação, grava quem fez, o quê e quando. |
+ 
+# Regras de negócio
+ 
+São vinte regras, e a API ou o worker precisa fazer cada uma valer sempre. O código das regras mora no núcleo, usado pelos dois.
+ 
+## Acesso e cargos
+ 
+- **RN01** O cadastro não pede cargo: o cargo é definido por sênior, alto escalão ou admin do app. Enquanto isso o cargo é “Não definido”, e a pessoa só visualiza o sistema, sem executar nenhuma ação.
+ 
+- **RN02** Só sênior, alto escalão e admin definem ou alteram cargos, e a API recusa os demais.
+ 
+- **RN03** Os cargos formam uma escada, do menor ao maior: Estagiário, Júnior, Pleno, Sênior e Alto escalão. O cargo “Não definido” fica fora dela.
+ 
+- **RN04** Nome e cargo no chamado vêm do cadastro, e a pessoa não os digita.
+ 
+- **RN05** A API confere o login e a permissão em toda ação. Esconder um botão na tela não conta como proteção.
+ 
+## Chamado
+ 
+- **RN06** Um chamado nasce Aberto, com assunto, descrição e prioridade informados pelo usuário.
+ 
+- **RN07** A prioridade é escolhida pelo usuário: Altíssima, Alta, Média, Baixa ou Pode esperar.
+ 
+- **RN08** O usuário só cancela o próprio chamado, e só em Aberto ou Triado. Nem o admin nem quem tem cargo maior cancela o chamado de outra pessoa.
+ 
+- **RN09** Resolvido e Cancelado são estados finais: na versão 1, o chamado não muda mais depois deles.
+ 
+## Triagem e impacto
+ 
+- **RN10** O worker calcula o impacto (Baixo, Médio ou Alto) lendo palavras-chave do assunto e da descrição.
+ 
+- **RN11** Se nenhuma palavra-chave for encontrada, o impacto é Médio.
+ 
+- **RN12** Calculado o impacto, o chamado passa de Aberto para Triado.
+ 
+- **RN13** O usuário define a prioridade e o worker define o impacto; nenhum dos dois altera o campo do outro.
+ 
+## Lista de atender chamados
+ 
+- **RN14** A lista mostra só chamados Triados e Em atendimento, e qualquer pessoa cadastrada pode vê-la, mesmo sem poder assumir.
+ 
+- **RN15** A ordem é impacto, depois prioridade, depois data de abertura, com os mais antigos primeiro.
+ 
+## Assumir e resolver
+ 
+- **RN16** O primeiro clique em Mensagem ou Agendar/Ligar num chamado Triado faz da pessoa o responsável e muda o estado para Em atendimento.
+ 
+- **RN17** Assume o chamado quem tem cargo maior que o de quem o abriu, ou o admin do app, que pode assumir qualquer chamado. A API recusa os demais. Ninguém assume o próprio chamado, nem o admin (decidido em 14/12/2026, para evitar conflito de interesse).
+ 
+- **RN18** Só o responsável usa o botão Resolver, e só com o chamado Em atendimento. Isso vale também para o admin: só o responsável resolve.
+ 
+- **RN19** Resolver exige o texto “o que foi feito”.
+ 
+## Log
+ 
+- **RN20** Cada ação relevante (abrir, triar, assumir, resolver, cancelar, definir cargo) entra no log com quem fez e quando.
+ 
+# Estados do chamado
+ 
+O chamado tem cinco estados, dois deles finais. Ele nasce Aberto, passa a Triado quando o worker calcula o impacto e a Em atendimento quando alguém assume. Termina em Resolvido, ou em Cancelado se quem abriu desistir antes do atendimento.
+ 
+| **De** | **Para** | **O que provoca** |
+| --- | --- | --- |
+| Aberto | Triado | O worker calcula o impacto (RN12) |
+| Aberto | Cancelado | Quem abriu cancela (RN08) |
+| Triado | Em atendimento | Quem pode assumir clica em Mensagem ou Agendar/Ligar (RN16, RN17) |
+| Triado | Cancelado | Quem abriu cancela (RN08) |
+| Em atendimento | Resolvido | O responsável resolve, escrevendo o que foi feito (RN18, RN19) |
+| Resolvido, Cancelado | — | Estados finais: o chamado não muda mais (RN09) |
+ 
+# Telas da versão 1
+ 
+A versão 1 tem seis telas, e as duas ações principais, Solicitar chamado e Atender chamados, ficam sempre no topo. Os esboços mostram estrutura e conteúdo, sem visual.
+ 
+## Cadastro e Login
+ 
+Duas telas simples. O cadastro pede nome, e-mail e senha. O login pede e-mail e senha.
+ 
+## Solicitar chamado
+ 
+[ Solicitar chamado ]   [ Atender chamados ]
+ 
+ 
+ 
+Nome:        João              (automático)
+ 
+Cargo:       Dev Júnior        (automático)
+ 
+Assunto:     [ Erro na minha impressora ]
+ 
+Descrição:   [ ...                      ]
+ 
+Prioridade:  ( ) Altíssima
+ 
+             ( ) Alta
+ 
+             ( ) Média
+ 
+             ( ) Baixa
+ 
+             ( ) Pode esperar
+ 
+ 
+ 
+[ Enviar ]   [ Meus chamados ]
+ 
+## Meus chamados
+ 
+**Seção Meus chamados**
+ 
+| **#** | **Data e hora** | **Assunto** | **Prioridade** | **Estado** | **Ação** |
+| --- | --- | --- | --- | --- | --- |
+| 12 | 07/12 17:55 | Impressora | Alta | Triado | [ Cancelar ] |
+| 9 | 05/12 09:10 | VPN | Média | Resolvido |  |
+ 
+Cancelar aparece só em chamados Abertos ou Triados.
+ 
+**Seção Assumidos**
+ 
+| **#** | **Data e hora** | **Nome** | **Cargo** | **Assunto** | **Impacto** | **Prioridade** | **Estado** | **Ações** |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 14 | 08/12 10:20 | Ana | Dev Júnior | VPN | Alto | Alta | Em atendimento | [ Mensagem ] [ Agendar/Ligar ] [ Resolver ] |
+ 
+O Resolver aparece só aqui, para o responsável, e pede o texto “o que foi feito”. Em um chamado Resolvido, o detalhe mostra o que foi feito.
+ 
+## Atender chamados
+ 
+| **#** | **Data e hora** | **Nome** | **Cargo** | **Assunto** | **Impacto** | **Prioridade** | **Estado** | **Responsável** | **Ações** |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 12 | 07/12 17:55 | João | Dev Júnior | Impressora | Médio | Alta | Triado | - | [ Mensagem ] [ Agendar/Ligar ] |
+ 
+A lista segue a ordem impacto, prioridade e data (RN15). A descrição fica no detalhe, e não na tabela.
+ 
+## Detalhe do chamado
+ 
+Chamado #12                                   Estado: Triado
+ 
+Aberto em:   07/12/2026 17:55
+ 
+Nome:        João              Cargo: Dev Júnior
+ 
+Assunto:     Erro na minha impressora
+ 
+Descrição:   ...
+ 
+Prioridade:  Alta              Impacto: Médio
+ 
+ 
+ 
+[ Mensagem ]   [ Agendar/Ligar ]
+ 
+O Resolver fica na seção Assumidos de Meus chamados, e não neste detalhe. Em um chamado Resolvido, o detalhe mostra o texto “o que foi feito”.
+ 
+# Arquitetura
+ 
+A API grava o chamado e deixa um recado no RabbitMQ. O worker lê o recado, calcula o impacto e atualiza o chamado no banco. API e worker são dois programas em C# do mesmo repositório, e os dois usam o mesmo núcleo de regras.
+ 
+Angular  -->  API  -->  MongoDB
+ 
+               |
+ 
+               +-->  RabbitMQ  -->  Worker  -->  MongoDB
+ 
+ 
+ 
+API e Worker usam o mesmo núcleo de regras (Deskly.Core).
+ 
+O Angular só fala com a API, nunca com o banco nem com o RabbitMQ. Quem protege o sistema é a API (RN05).
+ 
+## Estrutura do repositório
+ 
+deskly/
+ 
+├── Deskly.sln
+ 
+├── src/
+ 
+│   ├── Deskly.Core/        (Class Library: regras de negócio)
+ 
+│   │   ├── Enums/          (Cargo, EstadoChamado, Prioridade, Impacto)
+ 
+│   │   ├── Entidades/      (Usuario, Chamado)
+ 
+│   │   └── Regras/         (HierarquiaDeCargos, PermissoesDoChamado,
+ 
+│   │                        ClassificadorDeImpacto, FilaDeAtendimento)
+ 
+│   ├── Deskly.Api/         (ASP.NET Core Web API, com controllers)
+ 
+│   └── Deskly.Worker/      (Worker Service: triagem)
+ 
+├── tests/
+ 
+│   └── Deskly.Core.Tests/  (xUnit; pastas Enums, Entidades e Regras)
+ 
+└── docs/
+ 
+Deskly.Api, Deskly.Worker e Deskly.Core.Tests referenciam o Deskly.Core. O Core não referencia ninguém: as regras de negócio não sabem que existem API, banco ou fila, e por isso podem ser usadas pelos dois programas e testadas isoladamente.
+ 
+# Tecnologias, métodos e custo
+ 
+A stack é C# no back-end e Angular no front-end, com RabbitMQ entre a API e o worker e MongoDB como banco, e tudo roda sem custo na máquina local.
+ 
+| **Camada** | **Escolha** | **Situação** |
+| --- | --- | --- |
+| Back-end | C# e .NET 9: núcleo de regras, API e worker | Decidido |
+| IDE | Visual Studio 2022 (17.14), que não suporta .NET 10; por isso o projeto usa .NET 9 | Decidido |
+| API | ASP.NET Core Web API com controllers (sem MVC; a tela é do Angular) | Decidido |
+| Acesso ao banco | MongoDB.Driver oficial, sem Entity Framework | Decidido |
+| Testes | xUnit, em Deskly.Core.Tests | Decidido |
+| Front-end | Angular | Decidido |
+| Mensageria | RabbitMQ | Decidido |
+| Banco de dados | MongoDB | Decidido |
+| Execução local | Docker só para o docker-compose.yml que sobe MongoDB e RabbitMQ; API, worker e Angular rodam direto na máquina | Decidido |
+| Versionamento | Git e GitHub | Decidido |
+| Agentes de IA | opencode ou fcc-claude, só depois da documentação pronta | Adiado |
+ 
+## Métodos (propostas)
+ 
+- Documentação em arquivos .md na pasta docs do repositório, a partir deste documento. O roteiro de construção fica em docs/roteiro.md.
+ 
+- Mais tarde, um arquivo AGENTS.md com as regras que os agentes seguem.
+ 
+- Uma branch por etapa ou entrega, com um commit por passo e um pull request ao final. Nomes de branch em inglês, com o prefixo feat/ (por exemplo, feat/ticket-lifecycle). Quem desenvolve decide quando commitar.
+ 
+- Desenvolvimento guiado, um passo de cada vez: cada passo explica o conceito, entrega o código completo do arquivo e termina com a confirmação do resultado (compilou, quantos testes passaram) antes do passo seguinte.
+ 
+- As explicações são enxutas e mostram onde cada regra aparece no código, porque o autor conhece os requisitos.
+ 
+- Cada decisão de arquitetura registrada com o seu motivo.
+ 
+## Agentes de IA (mais tarde)
+ 
+Os agentes não entram agora. A pessoa cria e documenta tudo à mão, e muito depois os agentes desenvolvem a partir desta documentação.
+ 
+## Custo
+ 
+Tudo roda localmente e sem custo: MongoDB, RabbitMQ, API, worker e o servidor de desenvolvimento do Angular. O Docker Desktop é gratuito para uso pessoal, e o Docker Compose faz parte dele. Publicar de graça na internet é um objetivo para um futuro distante; antes disso, os planos gratuitos e seus limites devem ser conferidos, porque mudam.
+ 
+Quando os agentes entrarem, os modelos de IA podem ter cota ou custo conforme o provedor configurado. O fcc-claude é um projeto de terceiros que abre o Claude Code por um proxy ligado a outros provedores; senhas e dados reais ficam fora dos prompts.
+ 
+# Versões
+ 
+A versão 1 cobre o fluxo completo de um chamado, do cadastro à resolução. A versão 2 traz a gestão de usuários e a robustez técnica.
+ 
+## Versão 1
+ 
+- Cadastro e login
+ 
+- Solicitar chamado
+ 
+- Meus chamados, com cancelar
+ 
+- Triagem pelo worker, com impacto por palavras-chave
+ 
+- Atender chamados: lista ordenada e detalhe do chamado
+ 
+- Mensagem (chat em tempo real) e Agendar/Ligar, que assumem o chamado
+ 
+- Resolver
+ 
+- Definir cargos
+ 
+- Log de quem fez o quê
+ 
+## Versão 2
+ 
+- Tela de gerenciar usuários, com a Equipe
+ 
+- Gerenciar chamados, para admin e sênior
+ 
+- Idempotência e concorrência
+ 
+## Ideias para a versão 2 (propostas)
+ 
+- Estados Aguardando resposta, Reaberto e Fechado, este quando quem abriu confirma a solução.
+ 
+- Devolver chamado, para quem assumiu e não consegue continuar. Como o clique em Mensagem assume o chamado, vale avaliar subir este item para a versão 1.
+ 
+# Estado da implementação
+ 
+Posição em 15/12/2026: a Etapa 1 do roteiro (núcleo de regras, só C#, sem banco, sem API) está concluída. O núcleo e os testes xUnit estão na branch feat/ticket-lifecycle, e o total de testes é 149, todos verdes. O commit e o pull request da etapa ficam por conta do autor. A próxima é a Etapa 2 (MongoDB e Docker). O roteiro detalhado está em docs/roteiro.md.
+ 
+| **Peça** | **Onde** | **Situação** |
+| --- | --- | --- |
+| Enums Cargo, EstadoChamado, Prioridade e Impacto | Deskly.Core/Enums | Pronto, com teste que protege a ordem dos valores |
+| HierarquiaDeCargos: EhMaiorQue | Deskly.Core/Regras | Pronto e testado (RN03) |
+| PermissoesDoChamado: PodeAssumir | Deskly.Core/Regras | Pronto e testado (RN17) |
+| Usuario: construtor, CriarAdmin (provisório), PodeDefinirCargos e DefinirCargo | Deskly.Core/Entidades | Pronto e testado (RN01, RN02) |
+| Chamado: construtor | Deskly.Core/Entidades | Pronto e testado (RN04, RN06, RN07, RN13) |
+| Chamado: Triar, Cancelar, Assumir e Resolver | Deskly.Core/Entidades | Pronto e testado (RN08, RN09, RN12, RN16 a RN19) |
+| ClassificadorDeImpacto: cálculo do impacto por palavras-chave | Deskly.Core/Regras | Pronto e testado (RN10, RN11) |
+| FilaDeAtendimento: filtro por estado e ordenação da lista de atender | Deskly.Core/Regras | Pronto e testado (RN14 no que cabe ao núcleo, RN15) |
+| Log | Deskly.Core e Deskly.Api | Etapa 6 (RN20) |
+| Banco, API, fila, worker e Angular | Deskly.Api, Deskly.Worker | Etapas 2 a 8, ainda não iniciadas |
+ 
+Classes de teste em Deskly.Core.Tests, com o número de testes de cada uma (total 149):
+ 
+| **Pasta** | **Classe de teste** | **Testes** |
+| --- | --- | --- |
+| Enums | OrdemDosEnumsTests | 3 |
+| Regras | HierarquiaDeCargosTests | 13 |
+| Regras | PermissoesDoChamadoTests | 12 |
+| Entidades | UsuarioTests | 15 |
+| Entidades | DefinirCargoTests | 10 |
+| Entidades | SolicitarChamadoTests | 20 |
+| Entidades | TriarChamadoTests | 9 |
+| Entidades | CancelarChamadoTests | 8 |
+| Entidades | AssumirChamadoTests | 13 |
+| Entidades | ResolverChamadoTests | 12 |
+| Regras | ClassificadorDeImpactoTests | 25 |
+| Regras | FilaDeAtendimentoTests | 9 |
+ 
+# Decisões da implementação
+ 
+Estas decisões foram tomadas durante a Etapa 1, entre 10/12/2026 e 15/12/2026.
+ 
+| **Decisão** | **Resultado** |
+| --- | --- |
+| Como representar o cargo “Não definido” | Fora do enum: o cargo do usuário é Cargo?, e null significa “Não definido”. Quem tem cargo null nunca é maior nem menor que ninguém (RN01, RN03) |
+| Números dos enums | Começam em 1 e crescem do menor para o maior, em todos os enums. O valor 0 é “não preenchido” e é recusado. A lista de atender ordena de forma decrescente por impacto e prioridade e crescente por data (RN15) |
+| O admin assume o próprio chamado? | Não. O admin assume qualquer chamado, menos os que ele mesmo abriu. Em PodeAssumir, a checagem do próprio chamado vem antes da do admin (RN17) |
+| Parâmetros de PodeAssumir | Recebe só os valores de que precisa: cargo de quem assume, se é admin, cargo de quem abriu e se abriu o próprio chamado. É o Chamado.Assumir que monta esses valores |
+| Separação da EscadaDeCargos (15/12/2026) | A classe fazia duas coisas, e foi dividida seguindo uma responsabilidade por classe. HierarquiaDeCargos compara cargos (EhMaiorQue, RN03). PermissoesDoChamado decide quem pode assumir (PodeAssumir, RN17) e usa a HierarquiaDeCargos. Nenhuma regra mudou, e os 149 testes continuaram verdes. Os testes foram divididos do mesmo jeito: HierarquiaDeCargosTests e PermissoesDoChamadoTests |
+| Proteção das entidades | Usuario e Chamado usam private set e construtor que valida. Nome e assunto sem espaços nas pontas; e-mail em minúsculas; senha guardada só como hash; Id do tipo Guid gerado no próprio código |
+| Como o cargo muda | Só pelo método DefinirCargo(quemDefine, novoCargo), que confere a permissão (RN02). Pode definir cargos o admin e quem tem cargo Sênior ou acima |
+| Primeiro admin | O Usuario.CriarAdmin existe só para os testes e para a criação provisória do primeiro admin. Quando o primeiro admin for criado direto no banco, o passo seguinte remove o CriarAdmin do código de produção, por segurança. Os testes continuam usando-o, tornando-o visível só ao projeto de testes (internal com InternalsVisibleTo), nunca à API |
+| Dados copiados no chamado | O chamado guarda o nome, o cargo e o Id de quem abriu na hora da abertura (RN04). A regra de assumir usa o cargo copiado. Só abre chamado quem tem cargo definido |
+| Impacto e prioridade | O impacto nasce null e só o Triar o grava; o Triar não mexe na prioridade (RN13). Data de abertura em UTC |
+| Triar e cálculo do impacto | O Triar(impacto) só valida, grava o impacto e muda o estado. O cálculo por palavras-chave é outra peça (ClassificadorDeImpacto) e não altera o Chamado. Quem chama as duas em sequência é o worker (Etapa 5) |
+| Como o impacto é calculado | ClassificadorDeImpacto.Classificar(assunto, descricao) junta os dois textos, ignora maiúsculas e acentos e casa só palavra inteira (“urgentemente” não casa com “urgente”). Se o texto casar palavras de mais de um nível, vale o mais alto: Alto, depois Médio, depois Baixo. Sem nenhuma palavra, o impacto é Médio (RN10, RN11) |
+| Lista de palavras-chave | Três conjuntos (HashSet) no código, escritos sem acento e em minúsculas, com 22 palavras por nível e sem repetição entre níveis. Há variações de plural e flexão (por exemplo, “erro” e “erros”, “travou” e “travando”), porque o casamento é por palavra inteira. A lista pode crescer, e os testes não dependem da lista inteira |
+| Como a fila é montada | FilaDeAtendimento.Montar(chamados) filtra Triado e Em atendimento e ordena por impacto (decrescente), prioridade (decrescente) e data de abertura (crescente). A regra de que qualquer pessoa cadastrada vê a lista (RN14) é da API, na Etapa 6 |
+| Datas nos testes de ordenação | A data de abertura é gravada pelo construtor do Chamado (UtcNow), com private set. Os testes que dependem de datas diferentes usam uma pequena espera (Thread.Sleep de 20 ms) entre as criações. |
+| Transições do chamado | São métodos do Chamado: Triar, Cancelar, Assumir e Resolver. Cada método aceita um estado de origem, então os estados finais ficam protegidos sem código extra (RN09) |
+| Tipos de erro | Regra violada gera InvalidOperationException; argumento inválido gera ArgumentException ou uma derivada. Na etapa da API, esses erros viram respostas HTTP |
+| Quem cancela e quem resolve | Só quem abriu cancela, nem o admin nem cargo superior (RN08). Só o responsável resolve, nem o admin (RN18) |
+| Agendar/Ligar | Usa o mesmo Assumir do chamado (RN16). Só ganha código próprio na Etapa 6 |
+ 
+# Convenções de código
+ 
+- Nomes semânticos, em português, em PascalCase e sem acento (por exemplo, EmAtendimento). A tela traduz para o texto bonito.
+ 
+- Uma classe por arquivo, com uma responsabilidade clara. O nome de uma classe descreve uma coisa do domínio ou uma regra, e não o nome de um método.
+ 
+- O namespace espelha a pasta (por exemplo, Deskly.Core.Enums).
+ 
+- Testes: a estrutura de pastas espelha a do núcleo. A classe de teste leva o nome do caso de uso ou da regra (SolicitarChamadoTests, TriarChamadoTests, HierarquiaDeCargosTests), e o nome de cada método descreve o comportamento esperado.
+ 
+- Os dados de exemplo (nomes e e-mails) existem só dentro dos testes, concentrados em métodos auxiliares. Eles não vão para o banco, a API nem a tela.
+ 
+- Todo teste que recusa uma ação também confere que nada mudou (estado, impacto, responsável ou cargo continuam como estavam).
+ 
+- Cada regra tem pelo menos um teste que passa e um que falha pelo motivo certo.
+ 
+# Decisões tomadas
+ 
+Estas decisões estavam abertas e foram fechadas entre 10/12/2026 e 15/12/2026.
+ 
+| **Decisão** | **Resultado** |
+| --- | --- |
+| Escada de cargos, do menor ao maior | Estagiário, Júnior, Pleno, Sênior e Alto escalão; “Não definido” fica fora da escada (RN03) |
+| Chamado de quem está no topo da escada | O admin do app pode assumir qualquer chamado; sem isso, ninguém teria cargo maior que o de quem está no topo (RN17) |
+| Palavras-chave de impacto | Começar com cerca de cinco palavras-chave por nível (Baixo, Médio e Alto); a lista pode crescer depois (RN10). Na implementação ficaram 22 por nível (ver Decisões da implementação) |
+| Palavras de níveis diferentes na triagem | O nível mais alto vale (fechado em 15/12/2026) |
+| Nome da classe EscadaDeCargos | Separada em HierarquiaDeCargos e PermissoesDoChamado (fechado em 15/12/2026) |
+ 
+# Decisões pendentes
+ 
+Estas decisões ainda estão abertas, cada uma com uma sugestão ou com o próximo passo.
+ 
+| **Decisão** | **Sugestão ou próximo passo** |
+| --- | --- |
+| O que os outros veem num chamado Em atendimento | Só leitura; Mensagem e Agendar/Ligar ficam só com o responsável. Incluir a coluna Responsável na lista |
+| Escopo da Mensagem na versão 1 | Decidido como chat em tempo real; pode-se entregar primeiro com mensagens salvas no chamado e ligar o tempo real depois |
+| O que o Agendar/Ligar registra | Quem fez o contato, quando e uma nota; a ligação acontece fora do app |
+| Tela de log | A desenhar; definir quem pode ver |
+| Quando o primeiro admin entrar no banco | Remover o Usuario.CriarAdmin do código de produção no passo seguinte, por segurança (ver Decisões da implementação) |
+| Quem pode ver o log e como ele é guardado | Definir junto com a tela de log, na Etapa 6 |
+| Publicação gratuita na internet | Objetivo para um futuro distante; conferir os planos gratuitos e seus limites na hora |
+ 
+Deskly · página
