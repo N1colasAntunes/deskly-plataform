@@ -11,6 +11,15 @@ public class Usuario
     public Cargo? Cargo { get; private set; }
     public bool EhAdmin { get; private set; }
 
+    // Usado só por quem reconstrói o usuário a partir do banco (o driver, por reflexão).
+    // É privado: nenhum código consegue criar um Usuario sem passar pela validação abaixo.
+    private Usuario()
+    {
+        Nome = null!;
+        Email = null!;
+        SenhaHash = null!;
+    }
+
     public Usuario(string nome, string email, string senhaHash)
     {
         if (string.IsNullOrWhiteSpace(nome))
