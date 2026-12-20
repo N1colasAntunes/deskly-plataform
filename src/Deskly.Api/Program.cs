@@ -1,3 +1,4 @@
+using Deskly.Api.Persistencia;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
@@ -5,6 +6,7 @@ using MongoDB.Driver;
 using Scalar.AspNetCore;
 
 BsonSerializer.RegisterSerializer(new GuidSerializer(GuidRepresentation.Standard));
+MapeamentoDeUsuario.Registrar();
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -19,6 +21,7 @@ var nomeDoBanco = builder.Configuration["MongoDb:NomeDoBanco"]
 builder.Services.AddSingleton<IMongoClient>(new MongoClient(stringDeConexao));
 builder.Services.AddSingleton(provedor =>
     provedor.GetRequiredService<IMongoClient>().GetDatabase(nomeDoBanco));
+builder.Services.AddSingleton<RepositorioDeUsuarios>();
 
 var app = builder.Build();
 
