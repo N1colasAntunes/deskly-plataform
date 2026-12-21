@@ -25,6 +25,8 @@ builder.Services.AddSingleton<RepositorioDeUsuarios>();
 
 var app = builder.Build();
 
+await app.Services.GetRequiredService<RepositorioDeUsuarios>().CriarIndicesAsync();
+
 if (app.Environment.IsDevelopment())
 {
     app.MapOpenApi();
