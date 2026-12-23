@@ -1,4 +1,8 @@
-﻿using Deskly.Core.Enums;
+﻿using System.Runtime.CompilerServices;
+using Deskly.Core.Enums;
+
+// Só o projeto de testes enxerga os membros internal do Core
+[assembly: InternalsVisibleTo("Deskly.Core.Tests")]
 
 namespace Deskly.Core.Entidades;
 
@@ -39,7 +43,8 @@ public class Usuario
         EhAdmin = false;
     }
 
-    public static Usuario CriarAdmin(string nome, string email, string senhaHash)
+    // Só para os testes: em produção, o primeiro admin é marcado direto no banco
+    internal static Usuario CriarAdmin(string nome, string email, string senhaHash)
     {
         var admin = new Usuario(nome, email, senhaHash);
         admin.EhAdmin = true;
