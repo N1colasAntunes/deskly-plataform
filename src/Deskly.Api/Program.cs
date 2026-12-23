@@ -1,4 +1,7 @@
 using Deskly.Api.Persistencia;
+using Deskly.Api.Seguranca;
+using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.IdentityModel.Tokens;
 using MongoDB.Bson;
 using MongoDB.Bson.Serialization;
 using MongoDB.Bson.Serialization.Serializers;
@@ -23,6 +26,30 @@ builder.Services.AddSingleton(provedor =>
     provedor.GetRequiredService<IMongoClient>().GetDatabase(nomeDoBanco));
 builder.Services.AddSingleton<RepositorioDeUsuarios>();
 
+// Uma chave só, obtida uma vez: a mesma assina e confere o token
+var chaveDeAssinatura = ChaveDeAssinatura.Obter(builder.Configuration, builder.Environment);
+builder.Services.AddSingleton(chaveDeAssinatura);
+builder.Services.AddSingleton<GeradorDeToken>();
+
+// Como conferir o token que chega nas requisições
+builder.Services
+    .AddAuthentication(JwtBearerDefaults.AuthenticationScheme)
+    .AddJwtBearer(opcoes =>
+    {
+        // Mantém o nome "sub" como está no token
+        opcoes.MapInboundClaims = false;
+        opcoes.TokenValidationParameters = new TokenValidationParameters
+        {
+            ValidateIssuerSigningKey = true,
+            IssuerSigningKey = chaveDeAssinatura,
+            ValidateLifetime = true,
+            ClockSkew = TimeSpan.Zero,
+            // O token não traz emissor nem público: é a mesma API que emite e confere
+            ValidateIssuer = false,
+            ValidateAudience = false
+        };
+    });
+
 var app = builder.Build();
 
 await app.Services.GetRequiredService<RepositorioDeUsuarios>().CriarIndicesAsync();
@@ -35,6 +62,7 @@ if (app.Environment.IsDevelopment())
 
 app.UseHttpsRedirection();
 
+app.UseAuthentication();
 app.UseAuthorization();
 
 app.MapControllers();
