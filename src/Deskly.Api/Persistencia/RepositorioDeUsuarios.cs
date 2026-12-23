@@ -44,4 +44,11 @@ public class RepositorioDeUsuarios
             .Find(u => u.Email == emailNormalizado)
             .FirstOrDefaultAsync();
     }
+
+    public async Task<Usuario?> BuscarPorIdAsync(Guid id)
+    {
+        return await _colecao
+            .Find(u => u.Id == id)
+            .FirstOrDefaultAsync();
+    }
 }

@@ -12,10 +12,12 @@ namespace Deskly.Api.Controllers;
 public class AutenticacaoController : ControllerBase
 {
     private readonly RepositorioDeUsuarios _usuarios;
+    private readonly GeradorDeToken _geradorDeToken;
 
-    public AutenticacaoController(RepositorioDeUsuarios usuarios)
+    public AutenticacaoController(RepositorioDeUsuarios usuarios, GeradorDeToken geradorDeToken)
     {
         _usuarios = usuarios;
+        _geradorDeToken = geradorDeToken;
     }
 
     [HttpPost("cadastro")]
@@ -53,6 +55,25 @@ public class AutenticacaoController : ControllerBase
         }
 
         return StatusCode(StatusCodes.Status201Created, UsuarioResposta.Desde(usuario));
+    }
+
+    [HttpPost("login")]
+    [ProducesResponseType<LoginResposta>(StatusCodes.Status200OK)]
+    [ProducesResponseType<ProblemDetails>(StatusCodes.Status401Unauthorized)]
+    public async Task<IActionResult> Entrar(LoginRequisicao requisicao)
+    {
+        var usuario = await _usuarios.BuscarPorEmailAsync(requisicao.Email);
+
+        // A mesma resposta para os dois erros: não revela qual deles falhou
+        if (usuario is null || !HashDeSenha.Conferir(requisicao.Senha, usuario.SenhaHash))
+        {
+            return Problem(
+                statusCode: StatusCodes.Status401Unauthorized,
+                title: "Não foi possível entrar.",
+                detail: "E-mail ou senha incorretos.");
+        }
+
+        return Ok(new LoginResposta(_geradorDeToken.Gerar(usuario)));
     }
 
     private IActionResult DadosInvalidos(string detalhe)
