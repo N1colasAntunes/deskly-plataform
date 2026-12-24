@@ -18,6 +18,14 @@ public class Chamado
     public Guid? ResponsavelId { get; private set; }
     public string? OQueFoiFeito { get; private set; }
 
+    // Usado só pelo driver do MongoDB para reconstruir um chamado lido do banco.
+    private Chamado()
+    {
+        Assunto = null!;
+        Descricao = null!;
+        NomeDeQuemAbriu = null!;
+    }
+
     public Chamado(Usuario solicitante, string assunto, string descricao, Prioridade prioridade)
     {
         if (solicitante is null)
