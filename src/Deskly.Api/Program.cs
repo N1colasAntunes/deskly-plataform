@@ -10,6 +10,7 @@ using Scalar.AspNetCore;
 
 BsonSerializer.RegisterSerializer(new GuidSerializer(GuidRepresentation.Standard));
 MapeamentoDeUsuario.Registrar();
+MapeamentoDeChamado.Registrar();
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -25,6 +26,7 @@ builder.Services.AddSingleton<IMongoClient>(new MongoClient(stringDeConexao));
 builder.Services.AddSingleton(provedor =>
     provedor.GetRequiredService<IMongoClient>().GetDatabase(nomeDoBanco));
 builder.Services.AddSingleton<RepositorioDeUsuarios>();
+builder.Services.AddSingleton<RepositorioDeChamados>();
 
 // Uma chave só, obtida uma vez: a mesma assina e confere o token
 var chaveDeAssinatura = ChaveDeAssinatura.Obter(builder.Configuration, builder.Environment);
