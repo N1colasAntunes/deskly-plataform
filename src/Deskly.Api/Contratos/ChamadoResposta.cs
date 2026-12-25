@@ -15,7 +15,7 @@ public record ChamadoResposta(
     Guid? ResponsavelId,
     string? OQueFoiFeito)
 {
-    public static ChamadoResposta De(Chamado chamado)
+    public static ChamadoResposta Desde(Chamado chamado)
     {
         return new ChamadoResposta(
             chamado.Id,
