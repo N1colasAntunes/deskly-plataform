@@ -2,7 +2,7 @@
 
 Central de chamados que recebe pedidos de suporte, calcula o impacto de cada um por palavras-chave e mostra ao atendente uma lista ordenada do mais ao menos urgente.
 
-> **Status:** em desenvolvimento. As Etapas 0 a 3 estão concluídas: o núcleo de regras, a infraestrutura local (MongoDB e RabbitMQ em Docker) e a API com **cadastro, login com JWT e um endpoint protegido**, com **191 testes automatizados passando**. O worker e o front-end ainda não foram iniciados. Veja o [roadmap](#roadmap).
+> **Status:** em desenvolvimento. As Etapas 0 a 4 estão concluídas: núcleo de regras, infraestrutura local (MongoDB e RabbitMQ em Docker), API com cadastro e login com JWT, e **solicitar, acompanhar e cancelar chamados**, com **191 testes automatizados passando**. O worker e o front-end ainda não foram iniciados, então os chamados permanecem em *Aberto*. Veja o [roadmap](#roadmap).
 
 ## Sobre o projeto
 
@@ -89,9 +89,11 @@ deskly-plataform/
 │   │                       ClassificadorDeImpacto, FilaDeAtendimento,
 │   │                       FormatoDeEmail, PoliticaDeSenha
 │   ├── Deskly.Api/         ASP.NET Core Web API (controllers)
-│   │   ├── Contratos/      Cadastro e login: requisições e respostas
-│   │   ├── Controllers/    AutenticacaoController, UsuariosController
-│   │   ├── Persistencia/   MapeamentoDeUsuario, RepositorioDeUsuarios
+│   │   ├── Contratos/      Requisições e respostas
+│   │   ├── Controllers/    AutenticacaoController, UsuariosController,
+│   │   │                   ChamadosController
+│   │   ├── Persistencia/   MapeamentoDeUsuario, RepositorioDeUsuarios,
+│   │   │                   MapeamentoDeChamado, RepositorioDeChamados
 │   │   ├── Seguranca/      HashDeSenha, ChaveDeAssinatura, GeradorDeToken
 │   │   ├── appsettings.json
 │   │   └── Program.cs
@@ -227,6 +229,19 @@ A connection string fica em `src/Deskly.Api/appsettings.json`:
 | `POST /api/autenticacao/cadastro` | Cadastra um usuário (UC 1) | `201` (usuário criado, sem senha), `400` (dados inválidos), `409` (e-mail já cadastrado) |
 | `POST /api/autenticacao/login` | Entra com e-mail e senha (UC 2) | `200` (token), `401` (e-mail ou senha incorretos) |
 | `GET /api/usuarios/eu` | Dados de quem está logado; exige token | `200`, `401` (sem token ou token inválido) |
+| `POST /api/chamados` | Solicita um chamado (UC 3); exige token | `201`, `400` (dados inválidos), `401`, `403` (sem cargo definido) |
+| `GET /api/chamados/meus` | Chamados que você abriu, do mais recente ao mais antigo (UC 4) | `200`, `401` |
+| `POST /api/chamados/{id}/cancelar` | Cancela um chamado seu em Aberto ou Triado (UC 5) | `200`, `401`, `403` (não foi você que abriu), `404`, `409` (estado não permite) |
+
+Corpo da solicitação de chamado (quem abriu vem do token; a prioridade é o nome, não o número):
+
+```json
+{
+  "assunto": "Computador não liga",
+  "descricao": "O computador parou de ligar hoje de manhã.",
+  "prioridade": "Alta"
+}
+```
 
 Corpo do cadastro (só estes três campos; qualquer campo extra é ignorado, e o cargo e o admin nunca são aceitos):
 
@@ -258,12 +273,20 @@ O cadastro nunca cria admin. Cadastre-se pela API e marque o usuário direto no 
 docker exec deskly-mongodb mongosh --quiet --eval "db.getSiblingDB('deskly').usuarios.updateOne({ Email: 'pessoa@exemplo.com' }, { \$set: { EhAdmin: true } })"
 ```
 
+### Dar um cargo para testar
+
+Ainda não há endpoint para definir cargos (UC 12). Em ambiente local, marque direto no banco, com o nome do enum (por exemplo, `Junior`):
+
+```bash
+docker exec deskly-mongodb mongosh --quiet --eval "db.getSiblingDB('deskly').usuarios.updateOne({ Email: 'pessoa@exemplo.com' }, { \$set: { Cargo: 'Junior' } })"
+```
+
 ## Como o MongoDB organiza os dados
 
 O MongoDB é um banco de **documentos**, com três níveis:
 
 - **Banco de dados (database):** o conjunto de tudo do projeto. O do Deskly se chama `deskly`.
-- **Coleção (collection):** um grupo de documentos do mesmo tipo, parecido com uma tabela. Existe `usuarios` (a partir da Etapa 3) e está planejada `chamados`.
+- **Coleção (collection):** um grupo de documentos do mesmo tipo, parecido com uma tabela. Existem `usuarios` e `chamados`.
 - **Documento (document):** um registro, escrito como um JSON, com campos e valores.
 
 Não há tabelas ligadas por chaves: o documento carrega os dados dentro dele. Isso combina com a RN04, em que o chamado guarda uma **cópia** do nome e do cargo de quem abriu. O campo `_id` de cada documento é o `Guid` das entidades. Banco e coleção não precisam ser criados antes: o MongoDB os cria na primeira gravação.
@@ -335,7 +358,7 @@ A estratégia é construir o back-end primeiro, testando por Scalar ou arquivos 
   - [x] Cadastro testado de ponta a ponta no Scalar
   - [x] Login com token JWT e `GET /api/usuarios/eu` protegido
   - [x] Primeiro admin direto no banco; `Usuario.CriarAdmin` visível só aos testes
-- [ ] **Etapa 4:** solicitar chamado e meus chamados
+- [x] **Etapa 4:** solicitar chamado, meus chamados e cancelar
 - [ ] **Etapa 5:** RabbitMQ e worker de triagem
 - [ ] **Etapa 6:** atender, assumir e resolver, com log
 - [ ] **Etapa 7:** Angular
@@ -374,7 +397,7 @@ Ideias em avaliação: estados *Aguardando resposta*, *Reaberto* e *Fechado*, e 
 ### Git
 
 - Uma branch por etapa ou entrega, com nome em inglês e prefixo `feat/` (por exemplo, `feat/ticket-lifecycle`, `feat/docker-infra`, `feat/auth`).
-- Um commit por passo e um pull request ao final.
+- Um pull request ao final de cada etapa.
 
 ## Problemas comuns
 
